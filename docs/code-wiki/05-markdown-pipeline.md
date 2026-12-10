@@ -243,6 +243,26 @@ sequenceDiagram
 | 搜索 | 加密内容带 `data-pagefind-ignore` |
 | 源码 | 加密文章不提供 `.md` 源文件 |
 
+### 5.1 客户端解锁状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Locked
+    Locked --> MissingData: 缺少 cipher / iv / salt
+    MissingData --> [*]: 渲染加密数据错误
+    Locked --> Decrypting: 输入密码并提交
+    Decrypting --> Unlocked: 解密成功
+    Decrypting --> Error: 密码错误或解密失败
+    Error --> Locked: 600ms 后重置
+    Unlocked --> [*]
+
+    note right of Unlocked
+        局部块：React 渲染明文 HTML
+        整篇：写入原 DOM 并派发 content:decrypted
+    end note
+```
+
 ## 6. 客户端增强
 
 ### 6.1 `client:content` 指令

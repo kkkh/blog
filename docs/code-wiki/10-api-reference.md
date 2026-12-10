@@ -2,6 +2,8 @@
 
 本页只列出跨模块消费、或承担核心职责的导出符号。签名做了类型简化，完整类型以源码为准。
 
+项目采用函数式与组件化实现，没有业务服务类；“关键类”对应 React 组件（如 `Editor`、`SearchDialog`）、模块级配置对象、Nanostores 全局状态与纯函数状态机。
+
 ```mermaid
 flowchart TB
     subgraph BASE["基础层"]
@@ -136,6 +138,8 @@ flowchart TB
 | `getFeaturedCategoryNames()` | `→ string[]` | 系列分类名 |
 | `getNonFeaturedPosts(locale?)` | `→ Promise<BlogPost[]>` | 排除系列 |
 | `getHomePagePosts(locale?)` | `→ Promise<{highlightedPosts, stickyPosts, regularPosts}>` | 首页单次遍历 |
+| `getHomeHighlightedPosts(locale?)` | `→ Promise<BlogPost[]>` | 高亮系列最新一篇（已弃用） |
+| `getNonFeaturedPostsBySticky(locale?)` | `→ Promise<{stickyPosts, regularPosts}>` | 非系列文章按置顶拆分（已弃用） |
 | `getPostReadingTime(post)` | `→ { words, text, minutes }` | WeakMap 缓存 |
 | `getPostDescription(post, locale?, maxLength?)` | `→ string` | description → 加密文案 → 正文 |
 | `getPostSummary(slug)` | `→ string \| null` | AI 摘要 |
@@ -189,6 +193,7 @@ flowchart TB
 | `rowHasMark(rowMarks, mark)` | `→ boolean` | 筛选判断 |
 | `getColophonConfig(locale)` | `→ ResolvedColophonConfig` | 合并翻译 |
 | `getPostColophon(post, locale)` | `→ ColophonItem[]` | 文章级解析 |
+| `localizeColophonConfig(config, locale)` | `→ ResolvedColophonConfig` | 把落款字典文案替换为指定语言 |
 
 ### 3.5 相关文章、源码、缓存
 
@@ -239,7 +244,7 @@ flowchart TB
 | --- | --- | --- |
 | `localePaths(enumerate)` | `pages/_shared/utils.ts` | `→ { root, mirror }` |
 | `getLocaleStaticPaths` | 同上 | 静态页镜像 `getStaticPaths` |
-| `assertLocaleMirrorsComplete()` | 同上 | 构建期镜像完整性断言 |
+| `assertLocaleMirrorsComplete()`（内部，不导出） | 同上 | 模块加载时执行镜像完整性断言 |
 | `postRoute` / `postSourceRoute` | `pages/_shared/routes.ts` | 文章/源码参数空间 |
 | `tagRoute` / `categoryRoute` | 同上 | 标签/分类 |
 | `seriesRoute` / `postListRoute` | 同上 | 系列/分页 |
@@ -270,8 +275,10 @@ flowchart TB
 | `scanPreElements` / `scanQuizElements` / `scanFriendLinks` / `scanAudioPlayers` / `scanVideoPlayers` / `scanNoteBlocks` / `scanEncryptedPosts` / `scanEncryptedBlocks` | `content-scanner.ts` | 正文增强扫描 |
 | `setupArrivalRender` / `setupScrollReveal` / `setupScrollbarActivity` / `setupTouchPrefetch` | 同名文件 | 全局客户端初始化 |
 | `setupPetalBurst` | `sakura/petal-burst.ts` | 点击花瓣 |
-| `setupCategoryFilter` / `setupColophonFilter` | `category-filter.ts` / `colophon-filter.ts` | 索引页筛选 |
+| `setupCategoryFilter` / `setupColophonFilter` / `setupTagFilter` / `setupArchiveNavigation` | 同名文件 | 索引页筛选与归档导航 |
 | `enhanceLinkPreviews(container)` | `link-preview-enhancer.ts` | 链接预览增强 |
+| `enhanceImages(container)` | `image-enhancer.ts` | 图片灯箱与响应式增强 |
+| `setupCollapseAnimations(container)` | `collapse-animation.ts` | 折叠块高度动画 |
 | `quoteCssString(value)` | `css-string.ts` | CSS 字符串安全 |
 
 ## 7. Hooks 与 Stores
@@ -325,6 +332,9 @@ flowchart TB
 | `updateEditorList(source, key, edit)` | `document.ts` | 无损改列表 |
 | `documentTitle(source)` / `markdownFilename(source)` / `createEditorSource()` | `document.ts` | 标题/文件名/模板 |
 | `renderEditorMarkdown(...)` | `render.ts` | 预览渲染 |
+| `createEditorRenderer()` | `browser-worker.ts` | 创建 Worker 渲染器（单运行 + 单待处理） |
+| `updateEditorSource(target, source)` / `insertEditorTemplate(target, text)` | `source-edit.ts` | 增量更新原文/插入模板，保留选区 |
+| `enhanceEditorPreview(container)` | `preview-enhance.ts` | 预览内链接卡/加密块/Mermaid 增强 |
 | `fetchMarkdownSource` / `parseImportSource` / `findImportedDraft` | `import-source.ts` | 导入 |
 | `normalizeOGEndpoint` / `readOGEndpoint` / `saveOGEndpoint` | `link-service.ts` | OG 服务配置 |
 | `editorIntegration()` | `integration.ts` | Astro 路由注入 |
@@ -381,6 +391,7 @@ flowchart TB
 | `BLOG_CONTENT_GLOB_PATTERN` | `lib/content/glob.ts` | 内容 glob |
 | `MOTION_DEFAULTS` | `lib/config/motion.ts` | lively / heroPetals / clickBurst |
 | `CONTENT_DEFAULTS` | `lib/config/content.ts` | 20+ 内容开关默认值 |
+| `POST_ACTIONS_DEFAULTS` | `lib/config/post-actions.ts` | 文章操作默认值 |
 | `DEFAULT_COLOPHON_PLACEMENT` | `lib/config/colophon.ts` | `['meta', 'seal']` |
 | `FALLBACK_COLOPHON_ICON` | `lib/content/colophon.ts` | `ri:bookmark-line` |
 

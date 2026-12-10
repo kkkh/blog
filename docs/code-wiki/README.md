@@ -2,7 +2,7 @@
 
 本目录是 `astro-koharu`（`秦超的博客`）的代码级文档集，目标是让新维护者在不逐文件通读源码的前提下，理解项目的整体架构、模块职责、关键函数、依赖关系与运行方式。
 
-文档基于仓库当前检出状态（`astro-koharu@7.7.5`，2026-11-22）撰写，所有结论均来自对源码的直接阅读。文档中的路径均相对于仓库根目录。
+文档基于仓库当前检出状态（`astro-koharu@7.7.5`，最后复核 2026-12-10）撰写，所有结论均来自对源码的直接阅读。文档中的路径均相对于仓库根目录。
 
 ## 1. 项目速览
 
@@ -20,7 +20,7 @@
 | 语言 | 中文（默认）/ English（内置支持 ja、ko 翻译文件） |
 | Node | `>= 22.20.0` |
 | 包管理器 | `pnpm@10.28.2`（Workspace 同时包含根项目与 `cms/`） |
-| 部署 | EdgeOne Pages（静态）/ nginx + Docker / Astro Node standalone |
+| 部署 | EdgeOne Pages（静态）/ nginx + Docker / Astro Node standalone / Vercel（静态 + Serverless OG） |
 
 ### 1.1 系统上下文
 
@@ -80,6 +80,63 @@ flowchart TB
     T --> D
 ```
 
+### 2.1 架构与依赖图索引
+
+| 主题 | 图类型 | 位置 |
+| --- | --- | --- |
+| 构建期与运行期双平面 | 架构图 | [02 整体架构 § 1.1](./02-architecture.md#11-构建期与运行期双平面) |
+| 模块依赖总图 | 依赖图 | [02 整体架构 § 2.1](./02-architecture.md#21-模块依赖总图) |
+| 页面、路由与数据依赖 | 依赖图 | [06 路由与页面 § 2.6](./06-routing-and-pages.md#26-页面路由与数据依赖图) |
+| 写作室模块依赖 | 依赖图 | [08 功能模块 § 2.9](./08-features.md#29-写作室模块依赖图) |
+| Moments 模块依赖 | 依赖图 | [08 功能模块 § 4.6](./08-features.md#46-moments-模块依赖图) |
+| 配置链依赖 | 依赖图 | [11 依赖关系图 § 3.2](./11-dependency-map.md#32-配置链依赖图) |
+| 内容查询依赖 | 依赖图 | [11 依赖关系图 § 3.3](./11-dependency-map.md#33-内容查询依赖图) |
+| Markdown 渲染依赖 | 依赖图 | [11 依赖关系图 § 3.4](./11-dependency-map.md#34-markdown-渲染依赖图) |
+| 功能模块注入依赖 | 依赖图 | [11 依赖关系图 § 3.5](./11-dependency-map.md#35-功能模块依赖图) |
+| 依赖禁区 | 依赖图 | [11 依赖关系图 § 6.1](./11-dependency-map.md#61-依赖禁区) |
+
+### 2.2 关键业务流程时序图索引
+
+| 业务流程 | 位置 |
+| --- | --- |
+| 从写作到发布 | [01 项目概览 § 2.6](./01-overview.md#26-从写作到发布的时序) |
+| 构建期生命周期 | [02 整体架构 § 4](./02-architecture.md#4-构建期生命周期) |
+| 文章查询与语言回退 | [04 内容系统 § 4.5](./04-content-system.md#45-文章查询与语言回退时序) |
+| 摘要与相关推荐选择 | [04 内容系统 § 5.3](./04-content-system.md#53-摘要与相关推荐选择时序) |
+| 链接卡片构建 | [05 Markdown 管线 § 4.5](./05-markdown-pipeline.md#45-链接卡片构建期时序) |
+| 加密与浏览器解密 | [05 Markdown 管线 § 5](./05-markdown-pipeline.md#5-加密设计) |
+| 文章页构建与渲染 | [06 路由与页面 § 4.1](./06-routing-and-pages.md#41-文章页) |
+| 语言切换与 locale 路由解析 | [06 路由与页面 § 2.7](./06-routing-and-pages.md#27-语言切换与-locale-路由解析时序) |
+| 岛水合与切页清理 | [07 组件与 UI § 3.2](./07-components-and-ui.md#32-岛水合与切页时序) |
+| 写作室草稿自动保存与恢复 | [08 功能模块 § 2.3.1](./08-features.md#231-草稿自动保存与恢复时序) |
+| 写作室与 CMS 协同保存 | [08 功能模块 § 2.7.1](./08-features.md#271-草稿保存与-cms-落盘时序) |
+| 全文搜索加载 | [08 功能模块 § 5.1](./08-features.md#51-搜索加载时序) |
+| 评论按需加载 | [08 功能模块 § 6.1](./08-features.md#61-评论按需加载时序) |
+| Umami PV 加载 | [08 功能模块 § 7.1](./08-features.md#71-pv-数据加载时序) |
+| BGM 歌单加载 | [08 功能模块 § 8.1](./08-features.md#81-歌单加载时序) |
+| 公告生命周期 | [08 功能模块 § 9.1](./08-features.md#91-公告生命周期时序) |
+| Bangumi 数据加载 | [08 功能模块 § 11.1](./08-features.md#111-bangumi-数据加载时序) |
+| 文章 Markdown 操作 | [08 功能模块 § 14.1](./08-features.md#141-markdown-操作与源码端点时序) |
+| 目录与阅读进度同步 | [08 功能模块 § 18.1](./08-features.md#181-目录与阅读进度同步时序) |
+| 备份与还原 | [09 工具与部署 § 2.2.1](./09-tooling-and-deployment.md#221-备份与还原时序) |
+| 主题升级 | [09 工具与部署 § 2.3.1](./09-tooling-and-deployment.md#231-主题升级时序) |
+| EdgeOne 发布与验收 | [09 工具与部署 § 6.1.1](./09-tooling-and-deployment.md#611-edgeone-发布与验收时序) |
+| Moments 请求与错误映射 | [12 项目运行方式 § 7.2.1](./12-running-guide.md#721-moments-请求时序) |
+
+### 2.3 关键业务状态机索引
+
+| 状态流转 | 位置 |
+| --- | --- |
+| 文章发布与源码可见性 | [04 内容系统 § 12.3](./04-content-system.md#123-文章发布与源码可见性状态机) |
+| 加密内容解锁 | [05 Markdown 管线 § 5.1](./05-markdown-pipeline.md#51-客户端解锁状态机) |
+| 写作室草稿生命周期 | [08 功能模块 § 2.3.2](./08-features.md#232-草稿生命周期状态机) |
+| CMS 保存与冲突处理 | [08 功能模块 § 3.5](./08-features.md#35-cms-保存状态机) |
+| Moments 请求与缓存 | [08 功能模块 § 4.7](./08-features.md#47-moments-请求状态机) |
+| 搜索会话 | [08 功能模块 § 5.2](./08-features.md#52-搜索会话状态机) |
+| BGM 播放器 | [08 功能模块 § 8.2](./08-features.md#82-bgm-播放器状态机) |
+| 公告展示与已读 | [08 功能模块 § 9.2](./08-features.md#92-公告状态机) |
+| EdgeOne 构建发布 | [09 工具与部署 § 6.1.2](./09-tooling-and-deployment.md#612-edgeone-构建发布状态机) |
+
 核心模块与关键函数速查：
 
 | 模块 | 入口 | 关键导出/命令 |
@@ -129,6 +186,7 @@ flowchart TB
 │   └── content.config.ts     # Content Collection 定义
 ├── scripts/                  # koharu CLI（Ink TUI）
 ├── cms/                      # 本地 CMS（Hono + Vite + React）
+├── api/                      # Vercel Serverless 函数（写作室 OG 元数据）
 ├── tests/                    # 浏览器/集成测试
 ├── docker/                   # 静态与动态 Docker 构建
 ├── deploy/                   # koharu-stack / editor 部署样例

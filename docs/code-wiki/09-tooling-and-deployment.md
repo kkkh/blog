@@ -414,6 +414,52 @@ flowchart LR
     C --> D["dist/ 静态发布"]
 ```
 
+#### 6.1.1 EdgeOne 发布与验收时序
+
+```mermaid
+sequenceDiagram
+    participant D as 开发者
+    participant G as Git 远端
+    participant E as EdgeOne Pages
+    participant P as pnpm
+    participant B as Astro Build
+    participant C as 静态 CDN
+    participant U as 访客
+
+    D->>G: git push
+    G->>E: 触发构建
+    E->>P: pnpm install --frozen-lockfile
+    Note over P: onnxruntime-node 由 workspace overrides 固定 1.23.0，postinstall 安装 CUDA
+    E->>B: pnpm build
+    B->>B: koharu migrate --check
+    B->>B: Astro build + Pagefind + RSS / sitemap
+    B-->>E: dist/
+    E->>C: 发布静态产物
+    U->>C: GET /post/foo
+    C-->>U: HTML + 静态资源
+    U->>C: GET /pagefind/
+    C-->>U: 搜索索引
+```
+
+#### 6.1.2 EdgeOne 构建发布状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Queued: git push
+    Queued --> Installing: EdgeOne 开始构建
+    Installing --> InstallFailed: pnpm install 失败
+    Installing --> Building: 依赖安装成功
+    Building --> BuildFailed: migrate --check / astro build 失败
+    Building --> Publishing: dist + Pagefind 生成
+    Publishing --> Live: 静态 CDN 发布成功
+    Publishing --> PublishFailed: 发布失败
+    InstallFailed --> Queued: 修复后重新推送
+    BuildFailed --> Queued: 修复后重新推送
+    PublishFailed --> Queued: 重试部署
+    Live --> Queued: 新提交触发重新构建
+```
+
 ### 6.2 静态 Docker（nginx）
 
 `docker/Dockerfile` 多阶段构建：
@@ -501,6 +547,8 @@ suite server ──► Caddy ──► astro-koharu
 - 内存 256MB、PID 64。
 - 健康检查访问 `/api/editor/og`，期望 400（缺少参数视为服务正常）。
 
+如果静态站点部署在 Vercel，也可使用仓库根的 Serverless 入口 `api/editor/og.ts`：它复用 `handleEditorOGRequest`，`vercel.json` 将 `maxDuration` 设为 15 秒，无需额外容器。
+
 ## 7. 环境变量与运行前提
 
 | 变量 | 适用场景 | 说明 |
@@ -521,6 +569,8 @@ suite server ──► Caddy ──► astro-koharu
 | --- | --- |
 | Node / pnpm | `>=22.20.0` / `10.28.2`，`packageManager` 精确锁定 |
 | Workspace | 根项目 + `cms` |
+| 依赖固定 | `pnpm-workspace.yaml` 的 `overrides` 将 `onnxruntime-node` 固定为 `1.23.0`；`onlyBuiltDependencies` 保留该包以安装 CUDA 组件，不要删除 |
+| 变更记录 | `docs/changes/` 记录依赖与内容改动的逐文件、逐行说明及回退方式 |
 | 格式化 | Biome，行宽 128、单引号、尾逗号 |
 | 提交钩子 | Husky + lint-staged：TS/JS/JSON/Astro 走 Biome，Markdown 走 lint-md |
 | 变更日志 | `cliff.toml` + `pnpm change` |

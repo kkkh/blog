@@ -227,6 +227,8 @@ sequenceDiagram
 | `getFeaturedCategoryNames` | `() => string[]` | 所有启用系列的分类名 |
 | `getNonFeaturedPosts` | `(locale?) => Promise<BlogPost[]>` | 排除系列文章，用于 `/posts` 列表 |
 | `getHomePagePosts` | `(locale?) => Promise<{highlightedPosts, stickyPosts, regularPosts}>` | 单次遍历产出首页三组数据 |
+| `getHomeHighlightedPosts` | `(locale?) => Promise<BlogPost[]>` | 每个高亮系列的最新一篇；已弃用，改用 `getHomePagePosts` |
+| `getNonFeaturedPostsBySticky` | `(locale?) => Promise<{stickyPosts, regularPosts}>` | 非系列文章按置顶拆分；已弃用，改用 `getHomePagePosts` |
 | `getPostReadingTime` | `(post) => {words, text, minutes}` | `reading-time` + WeakMap 缓存 |
 | `getPostDescription` | `(post, locale?, maxLength = 150) => string` | `description` → 加密通用描述 → 正文提取 |
 | `getPostSummary` | `(slug) => string \| null` | 从 `summaries.json` 读取，大小写不敏感回退 |
@@ -266,6 +268,45 @@ flowchart LR
 | `toPostRefsWithCategory(posts)` | 同上 | `PostRefWithCategory[]` | 批量带分类引用 |
 | `toPostCardData(post, locale?)` | 同上 | `PostCardData` | 已弃用，保留兼容 |
 | `toPostCardDataList(posts, locale?)` | 同上 | `PostCardData[]` | 卡片列表，预计算字数/阅读时长 |
+
+### 5.3 摘要与相关推荐选择时序
+
+```mermaid
+sequenceDiagram
+    participant P as 文章页 / 卡片
+    participant Q as lib/content/posts.ts
+    participant S as assets/summaries.json
+    participant R as lib/content/similarities.ts
+    participant D as assets/similarities.json
+    participant X as sanitize.ts
+
+    P->>Q: getPostDescriptionWithSummary(post, locale)
+    alt frontmatter.description 存在
+        Q-->>P: 人工描述（最高优先级）
+    else password 存在
+        Q-->>P: 加密文章通用描述
+    else 查询 AI 摘要
+        Q->>S: getPostSummary(getPostSlug(post))
+        S-->>Q: summary / null（含大小写不敏感回退）
+        alt 命中
+            Q-->>P: AI 摘要
+        else 未命中
+            Q->>X: extractTextFromMarkdown(body, maxLength)
+            X-->>Q: 正文截取
+            Q-->>P: 兜底描述
+        end
+    end
+
+    P->>R: getRelatedPosts(currentPost, allPosts, 5)
+    Note over R,D: similarities.json 在模块加载时动态导入，缺失只告警
+    R->>R: getRelatedPostSlugs(currentSlug, 5)
+    R->>R: slug → post（WeakMap 缓存映射）
+    alt 无相似度数据或 slug 未命中
+        R-->>P: []
+    else 命中
+        R-->>P: BlogPost[]（保持相似度顺序）
+    end
+```
 
 ## 6. 分类系统
 
@@ -415,6 +456,35 @@ hasSimilarityData() // 是否加载到数据
 | `getPostSourcePath(path)` | `/post/foo` → `/post/foo.md` |
 | `getPostSourceFilename(slug)` | 过滤文件系统非法字符，生成下载文件名 |
 | `getLocalEditorHref(editor, dev, relativePath)` | 生成 `vscode://file/...` 等本地深链 |
+
+### 12.3 文章发布与源码可见性状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Draft: 新建文章
+    Draft --> Published: draft 设为 false
+    Published --> Draft: 重新标记 draft
+    Published --> EncryptedPost: 设置 password
+    Published --> EncryptedBlock: 正文含加密块
+    EncryptedPost --> Published: 移除 password
+    EncryptedBlock --> Published: 移除加密块
+    Published --> Deleted: 删除文件
+    Deleted --> [*]
+
+    note right of Draft
+        开发环境可见
+        生产构建被 getSortedPosts 过滤
+    end note
+    note right of Published
+        .md 源码端点仅当 postActions 开启
+        且文章未加密时生成
+    end note
+    note right of EncryptedPost
+        isPostSourcePublic 返回 false
+        不生成 .md，正文带 data-pagefind-ignore
+    end note
+```
 
 ## 13. 内容数据流
 

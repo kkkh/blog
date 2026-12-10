@@ -156,6 +156,268 @@ sequenceDiagram
     P-->>B: 页面 HTML
 ```
 
+### 3.2 配置链依赖图
+
+配置只允许单向流动：YAML 先进入纯函数 normalizer，再由 `lib/config/site.ts` 汇总，最后由 `constants/site-config.ts` 组装成页面可直接消费的形状。
+
+```mermaid
+flowchart TB
+    YAML["config/site.yaml"]
+    I18N_YAML["config/i18n-content.yaml"]
+
+    subgraph NORM["lib/config normalizers"]
+        CONTENT_N["content.ts"]
+        MOTION_N["motion.ts"]
+        SERIES_N["featured-series.ts"]
+        FRIENDS_N["friends.ts"]
+        MOMENTS_N["moments.ts"]
+        EDITOR_N["editor.ts"]
+        COLOPHON_N["colophon.ts"]
+        ACTIONS_N["post-actions.ts"]
+    end
+
+    ICONS["icon-sets.ts"]
+    RESERVED["reserved-routes.ts"]
+    SITE["lib/config/site.ts"]
+    ASSEMBLY["constants/site-config.ts"]
+    I18N_CONTENT["i18n/content.ts"]
+
+    subgraph CONSUMERS["消费方"]
+        PAGES["pages / layouts"]
+        COMPONENTS["components / hooks"]
+        CONTENT_LIB["lib/content"]
+        MARKDOWN["lib/markdown"]
+        FEATURES["features/editor / moments"]
+        SCRIPTS["scripts / src/scripts"]
+    end
+
+    YAML --> SITE
+    YAML --> ASSEMBLY
+    SITE --> CONTENT_N
+    SITE --> MOTION_N
+    SITE --> SERIES_N
+    SITE --> FRIENDS_N
+    SITE --> EDITOR_N
+    SITE --> COLOPHON_N
+    SITE --> ACTIONS_N
+    ICONS --> COLOPHON_N
+    RESERVED --> SITE
+    RESERVED --> ASSEMBLY
+    SITE --> ASSEMBLY
+    ASSEMBLY --> MOMENTS_N
+    ASSEMBLY --> EDITOR_N
+    I18N_YAML --> I18N_CONTENT
+    ASSEMBLY --> PAGES
+    ASSEMBLY --> COMPONENTS
+    ASSEMBLY --> FEATURES
+    SITE --> CONTENT_LIB
+    SITE --> MARKDOWN
+    SITE --> SCRIPTS
+    I18N_CONTENT --> CONTENT_LIB
+```
+
+### 3.3 内容查询依赖图
+
+`src/lib/content.ts` 是公共 barrel；页面优先从这里取文章、分类、标签与语言函数。落款、相似度、索引分组等子模块按需直接导入，避免 barrel 膨胀。
+
+```mermaid
+flowchart TB
+    BARREL["lib/content.ts（barrel）"]
+    subgraph QUERY["查询与投影"]
+        POSTS["posts.ts"]
+        CATEGORIES["categories.ts"]
+        TAGS["tags.ts"]
+        TRANSFORMS["transforms.ts"]
+    end
+    subgraph MODEL["语言、索引与展示模型"]
+        LOCALE["locale.ts"]
+        SLUG["lib/slug.ts"]
+        CATEGORY_PATH["category-path.ts"]
+        SERIES_ISSUE["series-issue.ts"]
+        COLOPHON["colophon.ts"]
+        POST_COLOPHON["post-colophon.ts"]
+        SIMILARITIES["similarities.ts"]
+        POST_SOURCE["post-source.ts"]
+        INDEX_GROUPS["index-groups.ts"]
+        INDEX_CATEGORIES["index-categories.ts"]
+        INDEX_TAGS["index-tags.ts"]
+    end
+    subgraph SUPPORT["支撑模块"]
+        CACHE["cache.ts"]
+        URL["lib/url.ts"]
+        CONFIG["lib/config/site"]
+        COLOPHON_CFG["lib/config/colophon"]
+        ACTIONS_CFG["lib/config/post-actions"]
+        I18N["src/i18n"]
+        I18N_CONTENT["i18n/content.ts"]
+        ASSETS["assets/summaries.json"]
+        SANITIZE["sanitize.ts"]
+        TYPES["content/types.ts"]
+    end
+    PAGES["pages"]
+
+    BARREL --> POSTS
+    BARREL --> CATEGORIES
+    BARREL --> TAGS
+    BARREL --> LOCALE
+    POSTS --> CACHE
+    POSTS --> LOCALE
+    POSTS --> CATEGORY_PATH
+    POSTS --> CONFIG
+    POSTS --> I18N
+    POSTS --> ASSETS
+    POSTS --> SANITIZE
+    CATEGORIES --> POSTS
+    CATEGORIES --> CONFIG
+    CATEGORIES --> I18N_CONTENT
+    CATEGORIES --> CACHE
+    CATEGORIES --> URL
+    CATEGORIES --> TYPES
+    TAGS --> URL
+    TRANSFORMS --> POSTS
+    TRANSFORMS --> COLOPHON
+    TRANSFORMS --> POST_COLOPHON
+    TRANSFORMS --> LOCALE
+    TRANSFORMS --> I18N
+    COLOPHON --> COLOPHON_CFG
+    POST_COLOPHON --> COLOPHON
+    POST_COLOPHON --> CONFIG
+    POST_COLOPHON --> I18N_CONTENT
+    SIMILARITIES --> LOCALE
+    LOCALE --> I18N
+    LOCALE --> SLUG
+    POST_SOURCE --> ACTIONS_CFG
+    INDEX_CATEGORIES --> TYPES
+    INDEX_GROUPS --> PAGES
+    INDEX_CATEGORIES --> PAGES
+    INDEX_TAGS --> PAGES
+    SERIES_ISSUE --> PAGES
+    SIMILARITIES --> PAGES
+```
+
+### 3.4 Markdown 渲染依赖图
+
+Markdown 依赖分为三块：`astro.config.mjs` 只负责按顺序注册插件；插件本身依赖预处理器、链接卡与加密模块；客户端再由 `client:content` 懒加载增强组件。
+
+```mermaid
+flowchart LR
+    AC["astro.config.mjs"]
+    subgraph REMARK["remark 插件链"]
+        PREPROCESS["remark-shoka-preprocess"]
+        PRE["shoka-preprocessor"]
+        MATH["remark-math"]
+        RUBY["remark-shoka-ruby"]
+        SPOILER["remark-shoka-spoiler"]
+        EFFECTS["remark-shoka-effects"]
+        DIRECTIVES["remark-directive / literal / encrypted"]
+        LINK["remark-link-embed"]
+    end
+    subgraph REHYPE["rehype 插件链"]
+        HEADINGS["rehype-slug / autolink"]
+        ATTRS["rehype-shoka-attrs"]
+        IMAGE["rehype-image-placeholder"]
+        KATEX["rehype-katex"]
+        ENC["rehype-encrypted-block / post"]
+    end
+    subgraph SHIKI["Shiki"]
+        THEMES["shiki-themes"]
+        META["shiki-meta-transformer"]
+        COLLAPSE["shiki-collapsible-transformer"]
+    end
+    subgraph SUPPORT["共享支撑"]
+        RENDERERS["shoka-renderers"]
+        RUBY_PATTERN["shoka-ruby-pattern"]
+        LINK_UTILS["link-utils"]
+        LINK_CARD["link-card-template"]
+        OG_CACHE["og-cache"]
+        OG_FETCH["og-fetcher"]
+        CRYPTO["lib/crypto/encrypt"]
+    end
+    subgraph CLIENT["客户端"]
+        CLIENT_CONTENT["client-content.ts"]
+        ENHANCER["components/markdown/*"]
+        DECRYPT["lib/crypto/decrypt"]
+    end
+
+    AC --> PREPROCESS
+    AC --> MATH
+    AC --> RUBY
+    AC --> SPOILER
+    AC --> EFFECTS
+    AC --> DIRECTIVES
+    AC --> LINK
+    AC --> HEADINGS
+    AC --> ATTRS
+    AC --> IMAGE
+    AC --> KATEX
+    AC --> ENC
+    AC --> THEMES
+    AC --> META
+    AC --> COLLAPSE
+    PREPROCESS --> PRE
+    PRE --> RUBY_PATTERN
+    PRE --> RENDERERS
+    LINK --> LINK_UTILS
+    LINK --> LINK_CARD
+    LINK --> OG_CACHE
+    LINK --> OG_FETCH
+    ENC --> CRYPTO
+    CLIENT_CONTENT --> ENHANCER
+    ENHANCER --> DECRYPT
+    ENC -.->|"data-cipher"| DECRYPT
+```
+
+### 3.5 功能模块依赖图
+
+写作室与 Moments 都是“按需注入”的功能：主构建只通过 Integration 接触它们的路由，功能内部再依赖 `lib` 与 `constants`。
+
+```mermaid
+flowchart TB
+    AC["astro.config.mjs"]
+    subgraph EDITOR["写作室 features/editor"]
+        E_PAGES["pages/index.astro"]
+        E_UI["Editor.tsx"]
+        E_RENDER["render.ts / render.worker.ts"]
+        E_SERVER["server/http.ts"]
+        E_STORAGE["storage.ts / document.ts"]
+    end
+    subgraph MOMENTS["碎碎念 features/moments"]
+        M_ROUTES["integration/momentsRoutes.ts"]
+        M_PAGES["pages/*"]
+        M_DATA["lib/data.ts"]
+        M_RUNTIME["lib/runtime.ts"]
+    end
+    subgraph SHARED["共享依赖"]
+        MD["lib/markdown"]
+        CONFIG["lib/config"]
+        CONSTANTS["constants/site-config"]
+    end
+    subgraph EXTERNAL["宿主与外部"]
+        CMS["cms/"]
+        API_OG["api/editor/og.ts"]
+        SUITE["Koharu Suite"]
+    end
+
+    AC -->|"editorIntegration()"| E_PAGES
+    AC -->|"momentsRoutes()"| M_ROUTES
+    E_PAGES --> E_UI
+    E_UI --> E_RENDER
+    E_UI --> E_STORAGE
+    E_RENDER --> MD
+    E_RENDER --> CONFIG
+    E_SERVER --> MD
+    API_OG --> E_SERVER
+    CMS -->|"iframe 加载"| E_UI
+    E_UI -->|"koharu-cms-save"| CMS
+    M_ROUTES --> M_PAGES
+    M_PAGES --> M_DATA
+    M_DATA --> M_RUNTIME
+    M_DATA --> CONFIG
+    M_DATA --> CONSTANTS
+    M_RUNTIME --> SUITE
+    CONSTANTS --> CONFIG
+```
+
 ## 4. 路径别名
 
 `tsconfig.json` 定义：
@@ -241,6 +503,8 @@ sequenceDiagram
 | `@playwright/test` | 浏览器测试 |
 | `vite-plugin-svgr`、`@rollup/plugin-yaml`、`sonda` | 构建 |
 
+> `pnpm-workspace.yaml` 通过 `overrides` 把 `onnxruntime-node` 固定为 `1.23.0`（唯一使用方为 `@huggingface/transformers@3.8.1`），并保留在 `onlyBuiltDependencies` 中以确保 CUDA 组件安装。修改或移除前先阅读该文件内的原因说明与回退条件。
+
 ## 6. 循环依赖治理
 
 | 风险 | 处理 |
@@ -251,6 +515,32 @@ sequenceDiagram
 | `@lib/content` 解析 | 使用根文件 `src/lib/content.ts` 作为 barrel，避免目录 `index.ts` 歧义 |
 | 功能互相引用 | `editor` 与 `moments` 不互相导入；共享能力下沉到 `src/lib` |
 | CMS 与主站 | CMS 是独立 workspace，只通过 HTTP API 与 postMessage 通信 |
+
+### 6.1 依赖禁区
+
+```mermaid
+flowchart LR
+    PAGES["src/pages/**"]
+    COMPONENTS["src/components/**"]
+    HOOKS["src/hooks/**"]
+    LIB["src/lib/**"]
+    LIB_CONFIG["src/lib/config/**"]
+    ASSEMBLY["src/constants/site-config.ts"]
+    TYPES["src/types/**"]
+    CMS["cms/**"]
+    EDITOR["src/features/editor/**"]
+
+    PAGES --> LIB
+    COMPONENTS --> LIB
+    HOOKS --> LIB
+    LIB -->|"允许"| LIB_CONFIG
+    LIB_CONFIG --> TYPES
+    ASSEMBLY --> LIB_CONFIG
+    ASSEMBLY --> PAGES
+    ASSEMBLY --> COMPONENTS
+    LIB -.->|"禁止：会形成循环"| ASSEMBLY
+    CMS -.->|"禁止：直接导入主站 src"| EDITOR
+```
 
 ## 7. 打包与性能依赖
 

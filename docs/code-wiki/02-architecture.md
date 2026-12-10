@@ -66,6 +66,50 @@ flowchart TB
     STYLES --> COMP
 ```
 
+### 1.1 构建期与运行期双平面
+
+下图把项目拆成两个互不重叠的执行平面：构建期在单个 Node 进程中完成配置归一化、内容加载与页面生成；运行期只负责静态 HTML、React 岛水合，以及可选的 Moments 动态请求。
+
+```mermaid
+flowchart TB
+    subgraph BUILD["构建期平面（一次性 Node 进程）"]
+        CONFIG["config/site.yaml<br/>config/i18n-content.yaml"]
+        NORMALIZE["lib/config normalizers"]
+        CONTENT["src/content/blog"]
+        COLLECTION["Content Collection<br/>Zod Schema"]
+        ASSETS["src/assets/*.json"]
+        RENDER["Markdown 管线"]
+        PATHS["getStaticPaths<br/>路由枚举"]
+        DIST["dist/<br/>HTML / RSS / sitemap / pagefind"]
+
+        CONFIG --> NORMALIZE
+        CONTENT --> COLLECTION
+        COLLECTION --> RENDER
+        COLLECTION --> PATHS
+        ASSETS --> PATHS
+        NORMALIZE --> PATHS
+        RENDER --> DIST
+        PATHS --> DIST
+    end
+
+    subgraph RUNTIME["运行期平面（浏览器 + 可选 Node）"]
+        BROWSER["浏览器<br/>HTML + React 岛"]
+        HYDRATE["岛水合<br/>client:load / idle / visible"]
+        CLIENT["客户端增强<br/>hooks / stores / lib"]
+        NODE["Astro Node standalone"]
+        MOMENTS["Moments 动态页面 / RSS"]
+        SUITE["Koharu Suite"]
+
+        BROWSER --> HYDRATE
+        HYDRATE --> CLIENT
+        NODE --> MOMENTS
+        MOMENTS --> SUITE
+    end
+
+    DIST --> BROWSER
+    DIST -.->|"moments.enabled: true"| NODE
+```
+
 ## 2. 分层职责
 
 | 层 | 目录 | 职责 | 典型产物 |
@@ -81,9 +125,74 @@ flowchart TB
 | 常量/类型 | `src/constants/`、`src/types/` | 路由表、布局尺寸、设计 token、组装后的站点配置 | `siteConfig`、`Routes` |
 | 内容资产 | `src/assets/` | 构建或脚本生成的 JSON | `summaries.json`、`similarities.json`、`lqips.json` |
 | 样式 | `src/styles/` | Tailwind 入口、主题变量、Shoka/组件样式 | CSS |
-| 工具链 | `scripts/`、`src/scripts/`、`cms/` | CLI、内容资产生成、本地 CMS | CLI/TUI、写文件 API |
+| 工具链 | `scripts/`、`src/scripts/`、`cms/`、`api/` | CLI、内容资产生成、本地 CMS、Vercel OG 函数 | CLI/TUI、写文件 API、Serverless 入口 |
 
 依赖方向的基本原则是自上而下：`pages → layouts → components → hooks/store → lib → constants/types`。`src/features/` 与 `src/lib/` 平级但只依赖下层；`src/lib/**` 不允许反向依赖 `src/constants/site-config.ts`。详见 [11 依赖关系图](./11-dependency-map.md)。
+
+### 2.1 模块依赖总图
+
+```mermaid
+flowchart TB
+    subgraph PRESENT["展示层"]
+        PAGES["src/pages"]
+        LAYOUTS["src/layouts"]
+        COMPONENTS["src/components"]
+    end
+    subgraph INTERACT["交互层"]
+        HOOKS["src/hooks"]
+        STORE["src/store"]
+    end
+    subgraph DOMAIN["领域层"]
+        CONTENT["lib/content"]
+        MARKDOWN["lib/markdown"]
+        CONFIG["lib/config"]
+        CRYPTO["lib/crypto"]
+        SEO["lib/seo"]
+    end
+    subgraph BASE["基础层"]
+        I18N["src/i18n"]
+        CONSTANTS["src/constants"]
+        TYPES["src/types"]
+        ASSETS["src/assets"]
+    end
+    subgraph FEATURE["功能与工具"]
+        FEATURES["src/features"]
+        SCRIPTS["scripts / src/scripts"]
+        CMS["cms"]
+        API["api"]
+    end
+
+    PAGES --> LAYOUTS
+    PAGES --> COMPONENTS
+    LAYOUTS --> COMPONENTS
+    LAYOUTS --> SEO
+    COMPONENTS --> HOOKS
+    COMPONENTS --> STORE
+    COMPONENTS --> CONTENT
+    COMPONENTS --> MARKDOWN
+    COMPONENTS --> I18N
+    COMPONENTS --> CONSTANTS
+    HOOKS --> CONTENT
+    HOOKS --> STORE
+    CONTENT --> CONFIG
+    CONTENT --> I18N
+    CONTENT --> ASSETS
+    MARKDOWN --> CONFIG
+    MARKDOWN --> CRYPTO
+    SEO --> CONFIG
+    CONFIG --> TYPES
+    I18N --> CONFIG
+    CONSTANTS --> CONFIG
+    FEATURES --> MARKDOWN
+    FEATURES --> CONFIG
+    FEATURES --> CONSTANTS
+    SCRIPTS --> CONFIG
+    SCRIPTS --> ASSETS
+    CMS -.->|"postMessage / HTTP"| FEATURES
+    API --> FEATURES
+```
+
+> 更细的目录级依赖、配置链、内容查询子图与依赖禁区见 [11 依赖关系图](./11-dependency-map.md)。
 
 ## 3. 目录职责速查
 

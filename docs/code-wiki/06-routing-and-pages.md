@@ -89,7 +89,7 @@ Moments 注入时会检查路由冲突：同一 pattern 重复注入或与现有
 | --- | --- | --- |
 | `localePaths(enumerate)` | `pages/_shared/utils.ts` | 一次声明参数空间，返回 `{ root, mirror }` |
 | `getLocaleStaticPaths` | 同上 | 静态页的 `[lang]` 镜像 `getStaticPaths` |
-| `assertLocaleMirrorsComplete()` | 同上 | 构建期检查根页面是否缺少镜像 |
+| `assertLocaleMirrorsComplete()`（内部函数，不导出） | 同上 | 模块加载时执行，构建期检查根页面是否缺少镜像 |
 | `postRoute` | `pages/_shared/routes.ts` | 文章 slug → `{ postId, locale }` |
 | `postSourceRoute` | 同上 | 文章 `.md` 源码端点 |
 | `tagRoute` | 同上 | 标签参数与文章过滤 |
@@ -115,6 +115,81 @@ sequenceDiagram
     B->>P: 以 props 渲染每个路径
     P-->>B: HTML
     B->>B: 写入 dist/ 并生成 sitemap
+```
+
+### 2.6 页面、路由与数据依赖图
+
+页面文件只负责声明 URL 与组合布局；动态路由的参数空间集中在 `_shared/routes.ts`，数据统一来自 `lib/content`，最终把渲染结果交给布局与组件。
+
+```mermaid
+flowchart TB
+    subgraph PAGE_FILES["页面文件"]
+        ROOT["src/pages/**/*.astro"]
+        MIRROR["src/pages/[lang]/**/*.astro"]
+        SOURCE["src/pages/post/**/*.md.ts"]
+    end
+    subgraph ROUTE_SPACE["_shared 路由空间"]
+        UTILS["utils.ts<br/>localePaths()"]
+        ROUTES["routes.ts<br/>postRoute / tagRoute / categoryRoute / seriesRoute / postListRoute"]
+        POST_SOURCE["post-source.ts<br/>getPostSource()"]
+    end
+    subgraph DATA["数据与配置"]
+        CONTENT["lib/content"]
+        POST_SOURCE_LIB["lib/content/post-source"]
+        CONFIG["lib/config/site"]
+        I18N["src/i18n"]
+    end
+    subgraph RENDER["布局、组件与渲染"]
+        LAYOUT["layouts/Layout"]
+        TWOCOL["TwoColumnLayout"]
+        COMPONENTS["components/*"]
+        MD["Markdown 管线"]
+    end
+
+    ROOT --> ROUTES
+    MIRROR --> ROUTES
+    ROOT --> UTILS
+    MIRROR --> UTILS
+    SOURCE --> POST_SOURCE
+    ROUTES --> CONTENT
+    ROUTES --> POST_SOURCE_LIB
+    POST_SOURCE --> POST_SOURCE_LIB
+    CONTENT --> CONFIG
+    CONTENT --> I18N
+    ROOT --> LAYOUT
+    MIRROR --> LAYOUT
+    LAYOUT --> TWOCOL
+    LAYOUT --> COMPONENTS
+    ROOT -->|"render(post)"| MD
+    MD -.->|"渲染结果"| COMPONENTS
+    CONTENT -.->|"文章数据 props"| COMPONENTS
+```
+
+### 2.7 语言切换与 locale 路由解析时序
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant L as LanguageSwitcher
+    participant I as i18n utils
+    participant R as ClientRouter
+    participant P as 目标页面
+    participant S as $locale store
+
+    U->>L: 打开语言菜单
+    L->>L: useSyncExternalStore 读取当前 pathname
+    L->>I: getLocaleFromUrl(pathname)
+    I-->>L: 当前 locale
+    L->>I: getAlternateUrl(pathname, targetLocale)
+    I->>I: stripLocaleFromPath + localizedPath
+    I-->>L: 目标 URL（渲染为菜单项 href）
+    U->>L: 选择目标语言
+    L->>R: 导航（悬停时已预取）
+    R->>P: 加载目标页面 HTML
+    P-->>R: 新页面
+    R->>S: 触发 astro:page-load
+    S->>I: getLocaleFromUrl(window.location.pathname)
+    S-->>P: $locale 更新，React 岛重渲染
 ```
 
 ## 3. 布局层级
@@ -310,7 +385,7 @@ paginate(posts, {
 
 RSS 细节：
 
-- `guid isPermaLink="false"`，值为 `${lang}:${postSlug}`，避免不同语言同 slug 冲突。
+- `guid isPermaLink="false"`：默认语言 RSS 使用 `postSlug`，`[lang]` 镜像 RSS 使用 `${lang}:${postSlug}`，避免不同语言同 slug 冲突。
 - 分类与标签以 `category:` / `tag:` 前缀写入 `categories`。
 - 链接使用 `localizedPath('/post/' + encodeSlug(slug), lang)`。
 - 强制 `Content-Type: application/xml; charset=utf-8`。

@@ -12,7 +12,7 @@
 | `biome.json` | 格式化与 lint 规则 | 开发/提交时 |
 | `components.json` | shadcn 组件别名与风格 | 生成 UI 组件时 |
 | `knip.json` | 死代码检查入口 | `pnpm knip` |
-| `pnpm-workspace.yaml` | Workspace 包（`.` 与 `cms`） | 安装依赖时 |
+| `pnpm-workspace.yaml` | Workspace 包（`.` 与 `cms`）、`overrides`（`onnxruntime-node@1.23.0`）与 `onlyBuiltDependencies` | 安装依赖时 |
 | `.env` | 本地密钥与可选开关 | 脚本/构建 |
 
 `config/site.yaml` 当前包含 21 个顶层配置段：

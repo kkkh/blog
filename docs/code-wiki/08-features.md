@@ -81,14 +81,19 @@ flowchart LR
 ```text
 src/features/editor/
 ├── Editor.tsx                 # 主 React 应用：草稿、面板、预览、CMS 通信
+├── PreviewSurface.tsx         # 预览内容渲染与 DOMPurify 清洗
+├── browser-worker.ts          # Worker 客户端封装（单运行 + 单待处理任务）
+├── preview-enhance.ts         # 预览内链接卡片/加密块/Mermaid 等增强
+├── sheet-motion.ts            # 移动端底部面板进入/退出动效
+├── source-edit.ts             # CodeMirror 原文增量更新，保留选区与历史
 ├── components/
 │   ├── CodeEditor.tsx         # CodeMirror 封装
 │   ├── PreviewFrame.tsx       # 预览 iframe / 容器
-│   ├── PreviewSurface.tsx     # 预览内容渲染与 DOMPurify 清洗
 │   ├── ArticleProperties.tsx  # 文章属性编辑（YAML）
 │   ├── SyntaxPanel.tsx        # 语法手册
 │   ├── ViewSwitch.tsx         # 编辑/预览/分屏切换
 │   ├── LinkPreviewSettings.tsx
+│   ├── EditorIcon.tsx / editor-icons.ts
 │   └── SheetHandle.tsx
 ├── pages/
 │   ├── index.astro            # /editor 页面入口
@@ -113,6 +118,8 @@ src/features/editor/
 ├── clipboard.ts               # 复制
 └── syntax.ts                  # 语法条目
 ```
+
+另外，仓库根的 `api/editor/og.ts` 是 Vercel Serverless 包装，复用 `handleEditorOGRequest`；`vercel.json` 将其 `maxDuration` 设为 15 秒。
 
 ### 2.2 数据流
 
@@ -158,6 +165,63 @@ flowchart TD
 - 存储不可用或已满时提示用户复制/下载，不静默丢失内容。
 - 草稿时间戳非法时显示“时间未知”，避免 `Intl` 抛错导致编辑器卸载。
 
+#### 2.3.1 草稿自动保存与恢复时序
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant E as Editor.tsx
+    participant S as storage.ts
+    participant LS as localStorage
+    participant B as 浏览器生命周期
+
+    Note over E,LS: 初始化：恢复上次草稿
+    E->>S: listDrafts(localStorage)
+    S->>LS: 读取 koharu-editor:drafts:v1
+    LS-->>S: DraftSummary[]
+    S-->>E: 草稿列表
+    E->>S: activeDraft(localStorage)
+    S->>LS: 读取 active:v1 + draft:{id}
+    LS-->>S: EditorDraft / null
+    S-->>E: 恢复或新建草稿
+
+    Note over U,LS: 编辑：600ms 防抖自动保存
+    U->>E: 输入正文 / 修改属性
+    E->>E: 清理旧计时器并 setTimeout(persist, 600)
+    U->>B: 切换标签页或关闭页面
+    B-->>E: visibilitychange(hidden) / pagehide
+    E->>E: flush / persist 立即执行
+    E->>S: writeDraft(localStorage, draft)
+    S->>LS: 写入 draft:{id}、drafts 索引、active
+    alt 存储已满或不可用
+        LS-->>S: 抛出异常
+        S-->>E: 异常
+        E-->>U: 提示复制或下载，避免内容丢失
+    else 保存成功
+        E-->>U: 状态「草稿已保存在此浏览器」
+    end
+```
+
+#### 2.3.2 草稿生命周期状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Restored: activeDraft 存在
+    [*] --> NewDraft: 无草稿或主动新建
+    Restored --> Editing
+    NewDraft --> Editing
+    Editing --> Saving: 输入后 600ms
+    Editing --> Saving: visibilitychange / pagehide
+    Saving --> Saved: writeDraft 成功
+    Saving --> StorageError: localStorage 不可用或已满
+    StorageError --> Editing: 提示复制或下载后继续
+    Saved --> Editing: 继续输入
+    Editing --> ImportConflict: 导入来源已有草稿
+    ImportConflict --> Restored: 恢复已有草稿
+    ImportConflict --> Editing: 作为新草稿导入
+```
+
 ### 2.4 Frontmatter 无损编辑
 
 `document.ts` 使用 `yaml` 的 `Document` API：
@@ -190,6 +254,7 @@ flowchart TD
 | --- | --- | --- |
 | `koharu-cms-open` | CMS → 编辑器 | 打开指定文章源码（含 `postId`、`source`、可选 `restoreDraftId`） |
 | `koharu-cms-opened` | 编辑器 → CMS | 确认已打开（返回 `draftId`） |
+| `koharu-cms-save` | 编辑器 → CMS | 请求保存当前源文件（含 `postId`、`requestId`、`source`） |
 | `koharu-cms-result` | CMS → 编辑器 | 保存结果（`requestId`、成功/错误） |
 | `koharu-cms-detach` | 编辑器 → CMS | 解除绑定（草稿与文章不匹配/用户切换） |
 | `koharu-editor-ready` | 编辑器 → 父窗口 | 非敏感的就绪广播 |
@@ -236,7 +301,60 @@ sequenceDiagram
 
 - `astro:config:setup` 注入 `/editor`、`/editor/preview`，`prerender: true`。
 - `astro:server:setup` 挂载 `/api/editor/og` 中间件，用于开发期抓取链接 OG 元数据。
+- 仓库根 `api/editor/og.ts` 提供 Vercel Serverless 版本，复用 `handleEditorOGRequest`，由 `vercel.json` 限制执行时长。
 - 页面可用 `PUBLIC_EDITOR_OG_ENDPOINT` 覆盖端点。
+
+### 2.9 写作室模块依赖图
+
+```mermaid
+flowchart LR
+    subgraph EDITOR_UI["写作室前端"]
+        EDITOR["Editor.tsx"]
+        CODE["components/CodeEditor"]
+        PREVIEW["PreviewFrame + PreviewSurface"]
+        PROPS["ArticleProperties"]
+        STORAGE["storage.ts"]
+        DOC["document.ts"]
+    end
+    subgraph RENDER["渲染与增强"]
+        WORKER["browser-worker.ts"]
+        WORKER_THREAD["render.worker.ts"]
+        RENDER_TS["render.ts"]
+        SANITIZE["sanitizeTree + DOMPurify"]
+        ENHANCE["preview-enhance.ts"]
+    end
+    subgraph SHARED["共享代码"]
+        MARKDOWN["lib/markdown/*"]
+        CONTENT_CFG["lib/config/content"]
+        CRYPTO["editor/crypto.ts"]
+    end
+    subgraph HOST["宿主与入口"]
+        PAGE["pages/index.astro"]
+        OG["server/http.ts + og-service.ts"]
+        CMS["cms :4322"]
+        VERCEL["api/editor/og.ts"]
+    end
+
+    PAGE --> EDITOR
+    EDITOR --> CODE
+    EDITOR --> PREVIEW
+    EDITOR --> PROPS
+    EDITOR --> STORAGE
+    EDITOR --> DOC
+    EDITOR --> WORKER
+    WORKER --> WORKER_THREAD
+    WORKER_THREAD --> RENDER_TS
+    RENDER_TS --> MARKDOWN
+    RENDER_TS --> CONTENT_CFG
+    RENDER_TS --> CRYPTO
+    PREVIEW --> SANITIZE
+    PREVIEW --> ENHANCE
+    ENHANCE -.->|"OG 元数据请求"| OG
+    OG --> MARKDOWN
+    VERCEL --> OG
+    CMS -->|"iframe 加载"| EDITOR
+    EDITOR -->|"koharu-cms-save"| CMS
+```
 
 ## 3. 本地 CMS
 
@@ -302,6 +420,26 @@ pnpm cms           # http://localhost:4322
 6. 新增分类映射时同步更新 `categoryMap`。
 
 `POST /api/cms/source` 则保留完整原文（包括 frontmatter 注释），只做“原文快照比对 + 原子替换”。
+
+### 3.5 CMS 保存状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Connecting: 打开文章
+    Connecting --> Ready: koharu-cms-opened + draftId
+    Connecting --> ConnectError: 读取失败或 8 秒超时
+    ConnectError --> Connecting: 重新打开
+    Ready --> Saving: koharu-cms-save
+    Saving --> Ready: 保存成功，更新 baseline
+    Saving --> Saving: 并发保存被拒绝
+    Saving --> Conflict: 409 原文已被修改
+    Conflict --> Ready: 复制或下载后重新打开并合并
+    Saving --> SaveError: 其他写入错误
+    SaveError --> Ready: 提示复制或下载
+    Ready --> Detached: koharu-cms-detach / postId 不匹配
+    Detached --> Connecting: 重新打开
+```
 
 ## 4. 碎碎念（Moments）
 
@@ -376,6 +514,78 @@ src/features/moments/
 
 以及 `pathAliases` 和频道 `aliases` 对应的重定向路径。所有注入路由均为 `prerender: false`。
 
+### 4.6 Moments 模块依赖图
+
+```mermaid
+flowchart TB
+    subgraph INJECT["路由注入"]
+        ENTRY["astro.config.mjs"]
+        ROUTES["momentsRoutes.ts"]
+        PAGES["pages/index / channel / message / search"]
+        RSS["global-rss / channel-rss"]
+        REDIRECT["redirect.ts"]
+    end
+    subgraph DATA["数据与视图"]
+        DATA_TS["lib/data.ts"]
+        RUNTIME["lib/runtime.ts"]
+        VIEW["lib/view-models.ts"]
+        GROUPS["lib/message-groups.ts"]
+        URLS["lib/urls.ts"]
+    end
+    subgraph CFG["配置与常量"]
+        MOMENTS_CFG["lib/config/moments"]
+        SITE_CFG["constants/site-config"]
+        RESERVED["constants/router"]
+    end
+    subgraph EXT["外部依赖"]
+        CLIENT["@coszone/koharu-astro"]
+        SUITE["Koharu Suite"]
+        CACHE["Astro.cache"]
+    end
+
+    ENTRY -->|"momentsRoutes()"| ROUTES
+    ROUTES --> PAGES
+    ROUTES --> RSS
+    ROUTES --> REDIRECT
+    PAGES --> DATA_TS
+    PAGES --> VIEW
+    RSS --> GROUPS
+    RSS --> URLS
+    DATA_TS --> MOMENTS_CFG
+    DATA_TS --> SITE_CFG
+    DATA_TS --> RESERVED
+    DATA_TS --> RUNTIME
+    RUNTIME --> CLIENT
+    CLIENT --> SUITE
+    PAGES --> CACHE
+```
+
+### 4.7 Moments 请求状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Request
+    Request --> Cached: Astro.cache 命中
+    Request --> Fetching: 缓存未命中
+    Fetching --> Ready: Suite 返回数据
+    Fetching --> NotFound: Suite 404
+    Fetching --> RateLimited: Suite 429
+    Fetching --> Unavailable: Suite 503 / 超时
+    Ready --> Cached: 写入 maxAge 300 / swr 30
+    Cached --> Revalidating: SWR 窗口内过期
+    Revalidating --> Ready: 后台刷新成功
+    Revalidating --> Unavailable: 刷新失败
+    NotFound --> [*]: 404 + noindex
+    RateLimited --> [*]: 429 + Retry-After
+    Unavailable --> [*]: 503 + Retry-After
+
+    note right of Cached
+        search 页使用 maxAge 60 / swr 15
+        失败时 Astro.cache.set(false)
+    end note
+```
+
 ## 5. 全文搜索
 
 | 项 | 说明 |
@@ -410,6 +620,26 @@ sequenceDiagram
     U->>PF: 点击结果
     PF-->>U: 跳转到文章
     Note over D,P: 关闭对话框时恢复 portal 并清理样式
+```
+
+### 5.2 搜索会话状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Closed
+    Closed --> DialogLoading: Cmd/Ctrl+K 或点击搜索
+    DialogLoading --> Opening: SearchDialogContent 加载成功
+    DialogLoading --> Closed: 动态 import 失败并 toast
+    Opening --> UiLoading: 移动占位符并聚焦
+    UiLoading --> Ready: Pagefind CSS / bundle 就绪
+    UiLoading --> UiError: 样式或 bundle 加载失败
+    UiError --> UiLoading: 再次打开重试
+    Ready --> Results: 输入关键词
+    Results --> Ready: 清空关键词
+    Ready --> Closing: Esc / 背景点击 / 导航
+    Results --> Closing: Esc / 背景点击 / 导航
+    Closing --> Closed: 移回 portal 并清理焦点
 ```
 
 ## 6. 评论
@@ -458,6 +688,39 @@ sequenceDiagram
 
 未配置 token 或对应开关关闭时，统计配置返回 `null`，组件不渲染。
 
+### 7.1 PV 数据加载时序
+
+```mermaid
+sequenceDiagram
+    participant U as 访客
+    participant C as UmamiPVSpan / Footer
+    participant L as lib/umami-stats
+    participant S as Umami Share API
+    participant A as Umami Stats API
+
+    U->>C: 打开页面
+    C->>L: getPageviews(config)
+    alt 5 分钟缓存命中
+        L-->>C: 缓存值
+    else 已有同 key 请求
+        L-->>C: 复用 inflight Promise
+    else 缓存未命中
+        L->>S: GET /api/share/{slug}
+        S-->>L: { token, websiteId }
+        Note over L: share 元数据缓存 30 分钟
+        L->>A: GET /api/websites/{id}/stats?path=...
+        A-->>L: { pageviews }
+        L->>L: 写入 5 分钟缓存
+        L-->>C: number
+    end
+    alt 请求失败
+        L-->>C: null
+        C-->>U: 显示 N/A
+    else 成功
+        C-->>U: 显示格式化 PV
+    end
+```
+
 ## 8. 音乐（BGM / Meting）
 
 | 项 | 说明 |
@@ -498,6 +761,32 @@ sequenceDiagram
     P->>U: 渲染播放器 / 封面 / 歌词
 ```
 
+### 8.2 BGM 播放器状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Idle
+    Idle --> PlaylistLoading: 首次打开面板
+    PlaylistLoading --> Ready: resolvePlaylist 全部成功
+    PlaylistLoading --> PlaylistError: 任一歌单失败
+    PlaylistError --> PlaylistLoading: 重试
+    Ready --> TrackLoading: 选择歌曲 / 播放
+    TrackLoading --> Playing: playing 事件
+    Playing --> Paused: 暂停
+    Paused --> Playing: 继续播放
+    Playing --> TrackLoading: 上一首 / 下一首 / 切歌
+    Playing --> Ended: ended
+    Ended --> TrackLoading: 按 loop / random / 顺序继续
+    TrackLoading --> PlayError: audio error
+    PlayError --> TrackLoading: 重试或切歌
+
+    note right of Playing
+        面板关闭不会暂停音乐
+        Audio 元素位于组件顶层
+    end note
+```
+
 ## 9. 公告
 
 | 项 | 说明 |
@@ -532,6 +821,32 @@ sequenceDiagram
     S->>LS: 写回已读 id
 ```
 
+### 9.2 公告状态机
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Scheduled: startDate 未到
+    Scheduled --> ActiveUnread: 进入时间窗且未读
+    Scheduled --> ActiveRead: 进入时间窗但已读
+    ActiveUnread --> Toasting: 初始化后展示未读 toast
+    Toasting --> ActiveRead: 悬停 1 秒 / 关闭 / 点击查看
+    ActiveUnread --> ActiveRead: 打开列表并 markAllAsRead
+    ActiveRead --> ActiveUnread: 配置更换新 id
+    ActiveUnread --> Expired: 超过 endDate
+    ActiveRead --> Expired: 超过 endDate
+    Expired --> [*]
+
+    note right of ActiveUnread
+        按 priority 降序排序
+        只展示时间窗内公告
+    end note
+    note right of ActiveRead
+        已读 id 持久化到
+        announcement-read-ids:v1
+    end note
+```
+
 ## 10. 友链
 
 | 项 | 说明 |
@@ -554,6 +869,39 @@ sequenceDiagram
 | Hook | `useBangumiData` |
 
 `userId` 直接拼入 API 路径，建议使用稳定的数字 ID。
+
+### 11.1 Bangumi 数据加载时序
+
+```mermaid
+sequenceDiagram
+    participant U as 访客
+    participant P as BangumiCollection
+    participant H as useBangumiData
+    participant A as lib/bangumi/api
+    participant B as Bangumi API
+
+    U->>P: 打开 /bangumi
+    P->>H: useBangumiData(userId)
+    H->>H: 初始化 isLoading = true
+    loop 5 种收藏类型（anime / book / music / game / real）
+        H->>A: fetchAllCollections(userId, subjectType)
+        A->>B: GET /users/{id}/collections?subject_type=...&limit=...&offset=0
+        B-->>A: 第一页 + total
+        alt total 超过第一页
+            A->>B: 并行请求剩余页（最多 MAX_API_PAGES）
+            B-->>A: 剩余数据
+        end
+        A-->>H: 该类型全部收藏
+    end
+    H-->>P: data
+    P-->>U: 渲染分类卡片
+    alt 请求失败
+        H-->>P: error
+        P-->>U: 错误提示 + 重试按钮
+        U->>H: retry()
+        H->>H: trigger + 1，重新加载
+    end
+```
 
 ## 12. 圣诞效果
 
@@ -590,6 +938,43 @@ sequenceDiagram
 | 本地编辑器打开 | `dev.editors` + 开发环境 | `getLocalEditorHref()` |
 
 加密文章、含 `:::encrypted` 块的文章、生产环境草稿不会生成 `.md` 端点，也不会显示这些按钮。
+
+### 14.1 Markdown 操作与源码端点时序
+
+```mermaid
+sequenceDiagram
+    participant B as Astro Build
+    participant R as postSourceRoute
+    participant G as isPostSourcePublic
+    participant F as 源 Markdown 文件
+    participant D as dist/post/foo.md
+    participant U as 读者
+    participant A as PostMarkdownActions
+
+    B->>R: getStaticPaths
+    R->>G: 检查 password / :::encrypted / 生产草稿
+    alt 不可公开
+        G-->>R: false（不生成 .md 路由）
+    else 可公开
+        G-->>R: true
+        R->>F: getPostSource() readFile(filePath)
+        F-->>R: Markdown 原文
+        R->>D: 输出 text/markdown
+    end
+
+    U->>A: 点击复制 / 下载 / 在写作室打开
+    alt 复制
+        A->>D: fetch(sourcePath)
+        D-->>A: Markdown 原文
+        A->>A: ClipboardItem 写入，失败则降级下载
+    else 下载
+        A->>D: download 链接直接请求
+        D-->>A: Markdown 文件
+    else 在写作室打开
+        A->>A: 跳转 /editor?from={sourcePath}
+    end
+    A-->>U: 显示 copied / downloaded / failed 状态
+```
 
 ## 15. 设置面板
 
@@ -630,6 +1015,34 @@ sequenceDiagram
 | 阅读进度 | `useReadingProgress` |
 | 移动端目录 | `MobilePostHeader/` + `MobileTOCDropdown` + `ProgressCircle` |
 | 标题锚点 | `rehypeSlug` + `rehypeAutolinkHeadings` |
+
+### 18.1 目录与阅读进度同步时序
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant T as TableOfContents
+    participant L as heading-scroll-lock
+    participant W as window
+    participant R as useReadingProgress
+    participant O as headingObserverStore
+    participant UI as TOC / ProgressCircle / MobilePostHeader
+
+    U->>T: 点击目录项
+    T->>L: lockHeadingTo(id)
+    T->>W: 平滑滚动到目标标题
+    W->>R: scroll 事件（passive）
+    R->>R: requestAnimationFrame 合并
+    R->>R: locateReading + 章节进度计算
+    R->>UI: activeIndex 更新 + frame 流式回调
+    W->>L: scrollend 释放锁定
+    W->>R: scrollend / resize
+    R->>R: 重新测量标题位置（ResizeObserver）
+
+    U->>W: 手动滚动
+    W->>O: IntersectionObserver 回调（H2/H3）
+    O->>UI: useSyncExternalStore 更新当前标题
+```
 
 ## 19. 练习题（Quiz）
 
