@@ -15,10 +15,10 @@
 | `pnpm-workspace.yaml` | Workspace 包（`.` 与 `cms`）、`overrides`（`onnxruntime-node@1.23.0`）与 `onlyBuiltDependencies` | 安装依赖时 |
 | `.env` | 本地密钥与可选开关 | 脚本/构建 |
 
-`config/site.yaml` 当前包含 21 个顶层配置段：
+`config/site.yaml` 当前包含 22 个顶层配置段：
 
 ```text
-site  i18n  categoryMap  featuredCategories  featuredSeries  social
+site  articleLicense  i18n  categoryMap  featuredCategories  featuredSeries  social
 friends  announcements  content  motion  moments  editor  colophon
 postActions  navigation  comment  analytics  seo  bgm  christmas  dev
 ```
@@ -30,11 +30,12 @@ postActions  navigation  comment  analytics  seo  bgm  christmas  dev
 | 配置段 | 关键字段 | 作用 | 主要消费方 |
 | --- | --- | --- | --- |
 | `site` | `title`、`alternate`、`subtitle`、`name`、`description`、`avatar`、`showLogo`、`author`、`url`、`defaultOgImage`、`startYear`、`startDate`、`timezone`、`keywords`、`breadcrumbHome`、`icp`、`police`、`enableSlugTransliteration` | 站点身份、SEO 默认值、时区、备案、页脚运行天数 | `site-config.ts`、`HeadMeta`、`Footer` |
+| `articleLicense` | `enabled`、`name`、`url` | 全站页脚原创博文许可声明 | `normalizeArticleLicenseConfig`、`Footer` |
 | `i18n` | `defaultLocale`、`locales[].code/label/enabled` | 语言与路由生成 | `src/i18n/config.ts`、`astro.config.mjs` |
 | `categoryMap` | 分类名 → URL slug | 分类路径与系列匹配 | `src/lib/content/categories.ts`、CMS |
 | `featuredCategories` | `link`、`label`、`image`、`description` | 首页分类卡片 | `CategoryCards.astro` |
 | `featuredSeries` | `slug`、`categoryName`、`label`、`fullName`、`description`、`cover`、`enabled`、`icon`、`links`、`highlightOnHome` | 系列页面、导航、首页高亮 | `normalizeFeaturedSeries`、`[seriesSlug].astro` |
-| `social` | 平台键 → `url`、`icon`、`color` | 页脚/个人信息社交链接 | `Social.astro` |
+| `social` | 平台键 → `url`、`icon`、`color`、`qrPreview` | 页脚/个人信息社交链接；`qrPreview: true` 时悬停/聚焦显示二维码 | `Social.astro` |
 | `friends` | `intro`、`groups[]`、`data[]` | 友链分组、申请说明 | `friends.astro`、`normalizeFriendGroups` |
 | `announcements` | `id`、`title`、`content`、`type`、`priority`、`color`、`publishDate`、`startDate`、`endDate`、`link` | 公告弹窗与页脚入口 | `AnnouncementProvider`、`store/announcement` |
 | `content` | 20+ 布尔开关、`previewCacheTime`、`postCardImagePosition` | Markdown/代码块/嵌入/Shoka 语法开关 | `normalizeContentConfig`、`astro.config.mjs`、编辑器 |
@@ -51,6 +52,17 @@ postActions  navigation  comment  analytics  seo  bgm  christmas  dev
 | `christmas` | `enabled`、`features`、`snowfall` | 圣诞主题效果 | `christmasConfig`、`ChristmasEffects` |
 | `dev` | `localProjectPath`、`contentRelativePath`、`editors[]` | 开发期“在本地编辑器打开” | `devConfig`、`PostMarkdownActions` |
 | `bangumi`（可选） | `userId`、`label`、`icon` | 追番页面与导航 | `bangumiConfig`、`BangumiCollection` |
+
+`articleLicense` 只声明原创博文正文的默认许可，不产生路由或客户端脚本：
+
+```yaml
+articleLicense:
+  enabled: true
+  name: CC BY-NC-ND 4.0
+  url: https://creativecommons.org/licenses/by-nc-nd/4.0/
+```
+
+不写该段或 `enabled: false` 时页脚不渲染；一旦启用，`name` 必须非空、`url` 必须是绝对 `http(s)` 地址，否则归一化阶段直接抛错、构建失败。
 
 ### 2.1 `content` 段的字段分组
 
@@ -184,6 +196,7 @@ sequenceDiagram
 | `moments.ts` | `normalizeMomentsConfig`、`resolveMomentsChannels`、`resolveMomentsNavigation` | `moments` → 归一化配置 | 路径不能与保留路由、locale、系列冲突；非法 OG 图片抛错 |
 | `colophon.ts` | `normalizeColophonConfig`、`assertBundledIcon`、`normalizePlacement`、`normalizeTone` | `colophon` → 字典 | 非法字段抛错；图标不在打包集合抛错 |
 | `post-actions.ts` | `normalizePostActionsConfig`、`isOpenInEditorAvailable` | `postActions` → 配置 | `openInEditor` 仅 `off/dev/everyone`；默认 `dev` |
+| `article-license.ts` | `normalizeArticleLicenseConfig` | `articleLicense` → `{ name, url } \| undefined` | 非对象、非布尔 `enabled`、空 `name`、非绝对 `http(s)` URL 抛错；`enabled: false` 返回 `undefined` |
 | `icon-sets.ts` | `BUNDLED_ICON_SETS`、`isBundledIcon` | — | 只允许四套图标 |
 | `reserved-routes.ts` | `RESERVED_ROUTES` | — | 静态页、特殊文件、Astro 内部路径 |
 
@@ -196,6 +209,7 @@ sequenceDiagram
 | `normalizeMomentsConfig` | `(raw: MomentsConfig \| undefined, context?: MomentsValidationContext) => NormalizedMomentsConfig` | 路径/频道/OG 校验 |
 | `normalizeColophonConfig` | `(raw: unknown) => ResolvedColophonConfig` | 落款字典 |
 | `normalizePostActionsConfig` | `(raw: unknown) => ResolvedPostActionsConfig` | 文章操作开关 |
+| `normalizeArticleLicenseConfig` | `(raw: unknown) => ArticleLicenseConfig \| undefined` | 许可声明校验；关闭时返回 `undefined` |
 | `resolveEditorNavigation` | `(items: readonly RouterItem[], config: Required<WritingRoomConfig>) => RouterItem[]` | 关闭编辑器时递归移除入口 |
 | `resolveMomentsChannels` | `(config: NormalizedMomentsConfig, suiteChannels: SuiteChannel[], context) => ResolvedMomentsChannel[]` | 合并配置与 Suite 频道 |
 | `isOpenInEditorAvailable` | `(config, editorEnabled: boolean, isDev: boolean) => boolean` | 判断“在写作室打开”是否展示 |
@@ -204,7 +218,7 @@ sequenceDiagram
 
 | 策略 | 使用场景 | 示例 |
 | --- | --- | --- |
-| **抛错（构建失败）** | 配置结构错误会导致路由/安全问题时 | `featuredSeries` slug 冲突、`moments.path` 非法、落款图标不可用 |
+| **抛错（构建失败）** | 配置结构错误会导致路由/安全问题时 | `featuredSeries` slug 冲突、`moments.path` 非法、落款图标不可用、`articleLicense` URL 非绝对地址 |
 | **告警并回退** | 配置可恢复或不影响构建时 | 时区非法回退默认值；系列分类不在 `categoryMap` 中 |
 | **逐字段回退** | 大量可选开关时 | `content`、`motion` 的每个布尔字段 |
 
@@ -216,6 +230,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `siteConfig`、`contentConfig`、`editorConfig`、`i18nConfig`、`motionConfig` | 直接 re-export `@lib/config/site` | 页面与组件最常使用的配置 |
 | `socialConfig` | `site.yaml.social` | 社交链接 |
+| `articleLicenseConfig` | `articleLicense` | 归一化后的许可声明或 `undefined` |
 | `icpConfig`、`policeConfig` | `site.icp`、`site.police` | 字符串简写会归一化为 `{ text }` |
 | `seoConfig` | 由 `title/alternate/subtitle` 拼装 | `seoConfig.title` 形如 `qinchao = 超超 = 平安喜乐` |
 | `defaultCoverList` | `defaultCoverList` 或内置 21 张封面 | 文章未指定封面时使用 |

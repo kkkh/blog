@@ -118,6 +118,7 @@ flowchart TB
 | Bangumi 数据加载 | [08 功能模块 § 11.1](./08-features.md#111-bangumi-数据加载时序) |
 | 文章 Markdown 操作 | [08 功能模块 § 14.1](./08-features.md#141-markdown-操作与源码端点时序) |
 | 目录与阅读进度同步 | [08 功能模块 § 18.1](./08-features.md#181-目录与阅读进度同步时序) |
+| 社交二维码预览 | [08 功能模块 § 20.2](./08-features.md#202-社交二维码预览social-qr-preview) |
 | 备份与还原 | [09 工具与部署 § 2.2.1](./09-tooling-and-deployment.md#221-备份与还原时序) |
 | 主题升级 | [09 工具与部署 § 2.3.1](./09-tooling-and-deployment.md#231-主题升级时序) |
 | EdgeOne 发布与验收 | [09 工具与部署 § 6.1.1](./09-tooling-and-deployment.md#611-edgeone-发布与验收时序) |
@@ -167,7 +168,7 @@ flowchart TB
 .
 ├── astro.config.mjs          # Astro 构建入口：插件链、集成、Vite、i18n、adapter
 ├── config/
-│   ├── site.yaml             # 站点唯一主配置（21 个顶层配置段）
+│   ├── site.yaml             # 站点唯一主配置（22 个顶层配置段）
 │   └── i18n-content.yaml     # 内容级多语言文案（分类/系列/精选分类/落款）
 ├── src/
 │   ├── pages/                # 文件路由 + [lang]/ 语言镜像

@@ -52,6 +52,8 @@
 | 番剧 | Bangumi API | 可选页面，配置注释后自动隐藏 |
 | 碎碎念 | `src/features/moments/` | 动态消息流，依赖外部 Koharu Suite，需 Node 运行时 |
 | 圣诞效果 | `christmas:` | 雪花、装饰、帽子等，可按需关闭 |
+| 文章许可声明 | `articleLicense:` | 页脚声明原创博文正文的默认许可，可关闭 |
+| 社交二维码预览 | `social.<平台>.qrPreview` | 悬停或键盘聚焦社交图标时显示二维码 |
 
 ### 2.4 功能域与代码入口
 

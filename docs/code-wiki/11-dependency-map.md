@@ -86,6 +86,7 @@ flowchart LR
 | 模块 | 依赖 | 说明 |
 | --- | --- | --- |
 | `lib/config/site.ts` | `config/site.yaml`、各 normalizer、`timezone` | 唯一 YAML 解析/归一化入口 |
+| `lib/config/article-license.ts` | 无外部依赖 | 文章许可声明纯函数归一化 |
 | `constants/site-config.ts` | `lib/config/site`、`lib/config/moments`、`lib/umami-stats`、YAML、`constants/router` | 组装层；`lib` 不可反向依赖 |
 | `i18n/config.ts` | `lib/config/site` | 读取 `i18nConfig` |
 | `i18n/utils.ts` | `i18n/config`、`i18n/translations` | 纯函数 |

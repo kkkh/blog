@@ -132,6 +132,8 @@ sequenceDiagram
 | `TwoColumnLayout.astro` | `post`、`showPostFooter`；`cover` / `sider` / 默认 slot |
 | `PageLayout.astro` | Markdown 页面 frontmatter：`title`、`description`、`coverTitle`、`comments` |
 | `Header.astro` | `isPostPage`、`tocNumbering`；页头导航与移动端目录入口 |
+| `Footer.astro` | 站点统计、版权、文章许可声明（`articleLicenseConfig`）、ICP/公安备案、Powered By |
+| `Social.astro` | 社交链接；`qrPreview: true` 时悬停/键盘聚焦显示二维码预览 |
 | `HomeSider.astro` | 侧栏个人信息、社交链接、精选分类、随机文章等 |
 | `MobileDrawer.astro` | `type`、`post`；移动端导航与文章目录 |
 

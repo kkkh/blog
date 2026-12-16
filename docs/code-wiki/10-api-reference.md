@@ -94,6 +94,7 @@ flowchart TB
 | `assertBundledIcon(icon, where)` | `void` | 图标集合校验，非法抛错 |
 | `normalizePlacement(value, where)` | `unknown → ColophonPlacement[] \| undefined` | placement 校验 |
 | `normalizeTone(value, where)` | `unknown → ColophonTone` | tone 校验 |
+| `normalizeArticleLicenseConfig(raw)` | `unknown → ArticleLicenseConfig \| undefined` | 许可声明校验；`enabled: false` 返回 `undefined` |
 | `normalizePostActionsConfig(raw)` | `unknown → ResolvedPostActionsConfig` | `openInEditor` 枚举校验 |
 | `isOpenInEditorAvailable(config, editorEnabled, isDev)` | `boolean` | 是否显示“在写作室打开” |
 
@@ -103,6 +104,7 @@ flowchart TB
 | --- | --- |
 | `siteConfig`、`contentConfig`、`editorConfig`、`i18nConfig`、`motionConfig` | re-export |
 | `socialConfig` | 社交链接 |
+| `articleLicenseConfig` | 文章许可声明或 `undefined` |
 | `icpConfig`、`policeConfig` | 备案信息 |
 | `seoConfig` | `{ title, description, keywords, url }` |
 | `defaultCoverList` | 内置 21 张封面或自定义 |

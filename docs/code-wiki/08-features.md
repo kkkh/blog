@@ -17,6 +17,8 @@
 | 圣诞效果 | `christmas.enabled` | `components/christmas/` | 无 |
 | 落款 | `colophon.enabled` | `lib/content/colophon*`、`components/post/colophon/` | 无 |
 | 文章操作 | `postActions` | `pages/post/[...slug].md.ts`、`PostMarkdownActions` | 无 |
+| 文章许可声明 | `articleLicense` | `lib/config/article-license.ts`、`Footer.astro` | 无 |
+| 社交二维码预览 | `social.<平台>.qrPreview` | `components/layout/Social.astro` | 无 |
 | 加密 | `content.enableEncryptedBlock` / frontmatter `password` | `lib/markdown/rehype-encrypted-*`、`lib/crypto/` | 浏览器 Web Crypto |
 | 链接卡片 | `content.enableLinkEmbed` 等 | `lib/markdown/remark-link-embed.ts` | 构建期网络（可缓存） |
 | 目录/阅读进度 | 默认启用 | `components/layout/TableOfContents/`、`hooks/useReadingProgress` | 无 |
@@ -1050,7 +1052,66 @@ sequenceDiagram
 - `QuizBlock.tsx` 统一入口，支持 `SingleChoiceQuiz`、`MultiChoiceQuiz`、`TrueFalseQuiz`、`FillBlankQuiz`。
 - 样式在 `src/styles/theme/shoka-quiz.css`。
 
-## 20. 功能开发检查表
+## 20. 页脚与社交展示
+
+### 20.1 文章许可声明（Article License）
+
+`articleLicense` 把“原创博文正文的默认许可”渲染到全站页脚，属于纯展示功能，不生成路由、不产生客户端脚本。
+
+| 项 | 说明 |
+| --- | --- |
+| 配置 | `articleLicense.enabled/name/url` |
+| 归一化 | `normalizeArticleLicenseConfig`（`src/lib/config/article-license.ts`） |
+| 渲染 | `Footer.astro` 在版权行下方输出 `<p>` + `<a rel="license noopener noreferrer">` |
+| 文案 | `footer.licenseScope`（zh/en/ja/ko） |
+| 关闭 | 不写该段或 `enabled: false` |
+| 校验 | 非对象、`enabled` 非布尔、空 `name`、非绝对 `http(s)` URL 直接抛错 |
+
+```mermaid
+flowchart LR
+    Y["articleLicense 配置"] --> N["normalizeArticleLicenseConfig"]
+    N -->|undefined| F1["Footer 不渲染"]
+    N -->|已启用| F2["Footer 渲染许可声明"]
+    N -->|非法| E["构建失败"]
+```
+
+```yaml
+articleLicense:
+  enabled: true
+  name: CC BY-NC-ND 4.0
+  url: https://creativecommons.org/licenses/by-nc-nd/4.0/
+```
+
+许可只覆盖“原创博文正文”；转载内容或第三方图片仍需在文章内单独标注。
+
+### 20.2 社交二维码预览（Social QR Preview）
+
+`social.<platform>.qrPreview: true` 让社交图标在鼠标悬停或键盘聚焦时显示 `url` 指向的二维码图片。
+
+| 项 | 说明 |
+| --- | --- |
+| 配置 | `social.wechat.url: /img/wechat-qr.png` + `qrPreview: true` |
+| 结构 | `Social.astro` 在图标后插入 `.social-qr-preview` |
+| 定位 | 社交行 `relative`，预览 `absolute top-full`，避免侧栏裁剪 |
+| 触发 | `:hover`（仅 `hover: hover` 设备）与 `:focus-visible` |
+| 无障碍 | 图标使用 `social.viewQrCode` 生成 `aria-label`，图片 `alt` 使用 `social.qrCodeAlt` |
+| 动效 | 遵循 `prefers-reduced-motion` 与站点 `data-motion` 设置 |
+
+```mermaid
+sequenceDiagram
+    participant U as 读者
+    participant I as 社交图标
+    participant P as .social-qr-preview
+    U->>I: 悬停 / Tab 聚焦
+    I->>P: 相邻选择器命中，切换 visibility/opacity
+    P-->>U: 显示二维码图片
+    U->>I: 移出 / 失焦
+    I->>P: 160ms 延迟后隐藏
+```
+
+二维码图片放在 `public/`，构建时原样复制；触摸设备没有 hover，只能通过键盘聚焦触发。
+
+## 21. 功能开发检查表
 
 | 检查项 | 说明 |
 | --- | --- |
