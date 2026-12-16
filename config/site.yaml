@@ -212,12 +212,12 @@ social:
   # -------------------------------------------------------------------------
   # 其他社交平台配置
   # -------------------------------------------------------------------------
-  # 微信示例：先把自己的二维码保存为 public/img/wechat-qr.png。
-  # wechat:
-  #   url: /img/wechat-qr.png
-  #   icon: ri:wechat-fill
-  #   color: '#0f874a'
-  #   qrPreview: true
+  # 微信：悬停或键盘聚焦时预览 public/img/wechat-qr.png
+  wechat:
+    url: /img/wechat-qr.png
+    icon: ri:wechat-fill
+    color: '#0f874a'
+    qrPreview: true
   # twitter:
     # url: https://x.com/umllm
     # icon: ri:twitter-fill
