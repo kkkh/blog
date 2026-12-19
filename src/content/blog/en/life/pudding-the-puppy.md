@@ -12,11 +12,15 @@ cover: /img/pudding-the-puppy/cover.webp
 draft: false
 ---
 
+## Only ten days and four hours
+
 ![Pudding at home at 10:30 pm on 24 June, ten days and four hours after he arrived.](/img/pudding-the-puppy/01-home.webp)
 
 *This photo was taken at home at 10:30 pm on 24 June.*
 
 Look closely: the little charmer in this picture is a puppy named Pudding. When this impossibly cute photo was taken, I was probably playing with him; he was so adorable that I couldn't help snapping a shot. What exactly were we playing? I honestly can't remember anymore. It must have been our bonding time, because at that point little Pudding and me had only known each other for ten days and four hours, hahaha. So cute! Is there really anyone who doesn't like Pudding? There shouldn't be, because everyone who has met him says he's great! Hahahaha.
+
+## A sleeping face at 1:17 am
 
 ![Pudding asleep on his little pillow at 1:17 am on 26 June.](/img/pudding-the-puppy/02-sleep.webp)
 
@@ -27,6 +31,8 @@ The light in the photo is actually my desk lamp. I used to play on my phone with
 And that inconspicuous little red string is actually a red string my mom braided for him for the Dragon Boat Festival. It was meant to go around his neck, but he chewed it off. Never mind — little dogs just don't understand. This is also a photo I love very, very much.
 
 Also, if your sleep schedule is a mess, you might consider getting a dog, because no matter how late you go to bed — even three in the morning — the moment dawn breaks, if he's in his crate, he will wake you up on the dot, at just past five. But if you don't put him in the crate, when you get up you'll be greeted by a mess everywhere.
+
+## His first walk outside
 
 ![Pudding worn out after his first walk, 9:26 pm on 25 July.](/img/pudding-the-puppy/03-walk.webp)
 
