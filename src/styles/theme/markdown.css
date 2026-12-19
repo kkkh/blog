@@ -1048,8 +1048,46 @@ html.reader-justify .prose {
   text-align: justify;
 }
 
-/* ========== 拍立得相框（在图片后写 {.photo-frame} 启用） ========== */
+/* ==========================================================================
+ * 拍立得相框（.photo-frame）
+ * --------------------------------------------------------------------------
+ * 添加时间：2026-12-19
+ * 用途：文章《小狗布丁》（/post/pudding-the-puppy/ 与 /en/post/pudding-the-puppy/）
+ *      里的三张纪念照，希望呈现「从相册里贴出来的拍立得」观感：米色相纸、细边框、
+ *      轻微倾斜、顶部和纸胶带，并把说明文字印在相纸下沿。
+ *
+ * 为什么这样实现（为什么不改组件、不改 Markdown 插件、不加 JS）：
+ *   1. 站点原本就启用了 Shoka 属性语法（config/site.yaml 里 content.enableShokaAttrs: true，
+ *      由已有的 src/lib/markdown/rehype-shoka-attrs.ts 处理）。只要在 Markdown 图片后写
+ *      `![说明](/img/xxx.webp){.photo-frame}`，构建时就会给对应 <img> 加上 photo-frame 类，
+ *      不需要新增任何脚本、依赖或组件。
+ *   2. 主题已有的 src/lib/markdown/rehype-image-placeholder.ts 会把 Markdown 图片包成
+ *      `<figure class="markdown-image-wrapper"><img class="markdown-image">
+ *       <figcaption class="markdown-image-caption">{alt}</figcaption></figure>`，
+ *      图片的 alt 会自动变成图注。所以这里只用 CSS 的 :has(.photo-frame) 命中这些 figure，
+ *      不改 HTML 结构，也不影响其他文章里没有 photo-frame 类的图片。
+ *   3. 选「拍立得 + 和纸胶带 + 相邻照片交替微倾」是因为这篇是生活随笔（小狗布丁的成长
+ *      记录），暖色手账感比普通圆角图片更贴合语气；米色相纸在深/浅色主题下都能和
+ *      站点陶土色系协调。
+ *   4. 只在视口宽度 > 768px 时保留倾斜；≤ 768px 用 transform: none 取消，避免窄屏
+ *      旋转后视觉贴边或横向溢出；悬停上浮只对支持 hover 的精细指针设备（鼠标/触控板）
+ *      生效，触屏不会触发；系统开启「减少动态效果」时关闭过渡和位移。
+ *
+ * 兼容降级：:has() 需要 Chrome 105+ / Safari 15.4+ / Firefox 121+；老浏览器会忽略
+ *   整段规则，照片回退成站点默认图片样式，内容与布局不受影响。
+ *
+ * 如何给新照片加相框：在 Markdown 图片末尾加 `{.photo-frame}` 即可；alt 会同时作为
+ *   屏幕阅读器说明与相框底部图注，建议写一句完整说明。
+ * 如何整体停用：删除本段 CSS 并去掉文章图片后的 `{.photo-frame}`；或执行
+ *   `git revert 344cec0`。
+ * 注意：本段只做视觉装饰，不改动任何既有规则；以后同步上游若改到 markdown.css
+ *   末尾，保留本段即可（冲突时保留双方）。
+ * ========================================================================== */
 
+/* 相框外框：相纸底色、细边框、阴影与默认微倾。
+ * - 基础角度 -1.1°；相邻偶数张由下方 :nth-of-type(even) 覆盖为 +1°，形成错落感。
+ * - transform 只做视觉变换，不影响文档流占位，不会顶动其他元素。
+ * - 相纸色/墨色/阴影色抽成变量，深色模式只覆盖变量即可。 */
 .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) {
   --photo-paper: hsl(42 45% 98%);
   --photo-ink: hsl(28 18% 30%);
@@ -1073,7 +1111,9 @@ html.reader-justify .prose {
     box-shadow 0.4s ease;
 }
 
-/* 顶部和纸胶带 */
+/* 顶部和纸胶带：用 ::before 画一条半透明斜纹胶带，略微探出相框上缘
+ * （因此外框需要 overflow: visible）。pointer-events: none 让它不拦截图片点击和
+ * 全屏按钮；clip-path 做出轻微不规则的撕边；颜色跟随站点主色 --primary。 */
 .prose .markdown-image-wrapper:has(.markdown-image.photo-frame)::before {
   content: "";
   position: absolute;
@@ -1091,15 +1131,21 @@ html.reader-justify .prose {
   pointer-events: none;
 }
 
-/* 相邻照片交替微倾，像贴进相册 */
+/* 相邻照片交替微倾：兄弟 figure 里序号为偶数的（本文章是第 2 张横图）
+ * 反向倾 +1°，和 -1.1° 的两张竖图错落。若以后同页混入其他 <figure>，
+ * 注意 nth-of-type 会把它们一起计数。 */
 .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):nth-of-type(even) {
   transform: rotate(1deg);
 }
 
+/* 相片本体圆角：与米色相纸边缘区分，避免图片直角贴边 */
 .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) .markdown-image {
   border-radius: 0.125rem;
 }
 
+/* 相框下沿图注：复用主题生成的 figcaption，只调整颜色、间距和字号。
+ * text-wrap: balance 让窄屏时换行更均衡（避免最后一行只剩一两个字）。
+ * 图注文字来自 Markdown 图片的 alt。 */
 .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) .markdown-image-caption {
   margin: 0;
   padding: 0.7rem 0.35rem 0.85rem;
@@ -1110,13 +1156,17 @@ html.reader-justify .prose {
   text-wrap: balance;
 }
 
-/* 全屏按钮贴近相片右上角，而非相框底部 */
+/* 全屏按钮避让：主题的「全屏查看」按钮默认在右下角，会压住相框底部图注，
+ * 所以只对带相框的图片挪到相片右上角（1.25rem 大致等于相框内边距 + 原间距）。 */
 .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) .markdown-image-fullscreen {
   top: 1.25rem;
   right: 1.25rem;
   bottom: auto;
 }
 
+/* 桌面悬停：仅在支持 hover 且为精细指针（鼠标/触控板）的设备生效——回正、上浮 2px、
+ * 加深阴影并抬高层级。触屏没有 hover，不会触发；只改 transform / box-shadow，
+ * 不改尺寸，不会引起布局抖动。 */
 @media (hover: hover) and (pointer: fine) {
   .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):hover {
     z-index: 2;
@@ -1127,6 +1177,8 @@ html.reader-justify .prose {
   }
 }
 
+/* 深色模式：把相纸压成暖灰米色避免刺眼，图注改为深棕保证在浅色相纸上的对比度，
+ * 同时压低边框亮度、加重阴影，让相框在深色背景上仍有层次。 */
 .dark .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) {
   --photo-paper: hsl(36 24% 82%);
   --photo-ink: hsl(28 24% 20%);
@@ -1137,12 +1189,15 @@ html.reader-justify .prose {
     0 16px 34px -14px var(--photo-shadow);
 }
 
+/* 深色模式悬停：只把阴影加深一档 */
 .dark .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):hover {
   box-shadow:
     0 2px 4px hsl(0 0% 0% / 0.4),
     0 24px 42px -16px var(--photo-shadow);
 }
 
+/* 移动端 / 窄屏（≤768px）：取消倾斜，避免旋转后的相框贴边或横向溢出；
+ * 上下间距从 2.75rem 略收窄到 2.4rem 以适应小屏。 */
 @media (max-width: 768px) {
   .prose .markdown-image-wrapper:has(.markdown-image.photo-frame),
   .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):nth-of-type(even) {
@@ -1151,6 +1206,8 @@ html.reader-justify .prose {
   }
 }
 
+/* 减少动态效果：系统开启 prefers-reduced-motion 时关闭过渡与悬停位移，
+ * 保留静态的相框与倾斜外观。 */
 @media (prefers-reduced-motion: reduce) {
   .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) {
     transition: none;
