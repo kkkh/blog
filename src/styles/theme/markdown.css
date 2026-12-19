@@ -1047,3 +1047,116 @@ html[data-reader-font="local"]:lang(ja) .prose :is(h1, h2, h3, h4, h5, h6) {
 html.reader-justify .prose {
   text-align: justify;
 }
+
+/* ========== 拍立得相框（在图片后写 {.photo-frame} 启用） ========== */
+
+.prose .markdown-image-wrapper:has(.markdown-image.photo-frame) {
+  --photo-paper: hsl(42 45% 98%);
+  --photo-ink: hsl(28 18% 30%);
+  --photo-shadow: hsl(28 25% 16% / 0.22);
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 2.75rem auto;
+  padding: 0.8rem 0.8rem 0;
+  overflow: visible;
+  border: 1px solid hsl(30 22% 86%);
+  border-radius: 0.3rem;
+  background: var(--photo-paper);
+  box-shadow:
+    0 1px 2px hsl(28 25% 16% / 0.12),
+    0 14px 30px -14px var(--photo-shadow);
+  transform: rotate(-1.1deg);
+  transition:
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.4s ease;
+}
+
+/* 顶部和纸胶带 */
+.prose .markdown-image-wrapper:has(.markdown-image.photo-frame)::before {
+  content: "";
+  position: absolute;
+  top: -0.7rem;
+  left: 50%;
+  z-index: 3;
+  width: 6rem;
+  height: 1.45rem;
+  background: repeating-linear-gradient(135deg, hsl(var(--primary) / 0.32) 0 5px, hsl(var(--primary) / 0.16) 5px 10px);
+  border-right: 1px solid hsl(var(--primary) / 0.25);
+  border-left: 1px solid hsl(var(--primary) / 0.25);
+  clip-path: polygon(0 8%, 4% 0, 96% 3%, 100% 12%, 98% 90%, 100% 100%, 3% 97%, 0 90%);
+  transform: translateX(-50%) rotate(-2.2deg);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* 相邻照片交替微倾，像贴进相册 */
+.prose .markdown-image-wrapper:has(.markdown-image.photo-frame):nth-of-type(even) {
+  transform: rotate(1deg);
+}
+
+.prose .markdown-image-wrapper:has(.markdown-image.photo-frame) .markdown-image {
+  border-radius: 0.125rem;
+}
+
+.prose .markdown-image-wrapper:has(.markdown-image.photo-frame) .markdown-image-caption {
+  margin: 0;
+  padding: 0.7rem 0.35rem 0.85rem;
+  color: var(--photo-ink);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+
+/* 全屏按钮贴近相片右上角，而非相框底部 */
+.prose .markdown-image-wrapper:has(.markdown-image.photo-frame) .markdown-image-fullscreen {
+  top: 1.25rem;
+  right: 1.25rem;
+  bottom: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):hover {
+    z-index: 2;
+    transform: rotate(0deg) translateY(-0.2rem);
+    box-shadow:
+      0 2px 4px hsl(28 25% 16% / 0.14),
+      0 22px 38px -16px var(--photo-shadow);
+  }
+}
+
+.dark .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) {
+  --photo-paper: hsl(36 24% 82%);
+  --photo-ink: hsl(28 24% 20%);
+  --photo-shadow: hsl(0 0% 0% / 0.5);
+  border-color: hsl(30 20% 70% / 0.45);
+  box-shadow:
+    0 1px 2px hsl(0 0% 0% / 0.35),
+    0 16px 34px -14px var(--photo-shadow);
+}
+
+.dark .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):hover {
+  box-shadow:
+    0 2px 4px hsl(0 0% 0% / 0.4),
+    0 24px 42px -16px var(--photo-shadow);
+}
+
+@media (max-width: 768px) {
+  .prose .markdown-image-wrapper:has(.markdown-image.photo-frame),
+  .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):nth-of-type(even) {
+    margin: 2.4rem auto;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prose .markdown-image-wrapper:has(.markdown-image.photo-frame) {
+    transition: none;
+  }
+
+  .prose .markdown-image-wrapper:has(.markdown-image.photo-frame):hover {
+    transform: none;
+  }
+}
